@@ -18,7 +18,7 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::commits::drop_record;
+use super::commits::{drop_another_group, drop_record, keep_another_group};
 use super::create::founds_reset;
 use super::{
     EXTERNAL_SENDER_MISMATCH, Extra, GroupRow, api_key, brings_back_removed, can_commit,
@@ -415,10 +415,12 @@ impl EntryHandler for Commits {
                 epoch: group.epoch().as_u64(),
             });
         }
-        // The commit took this device out: nothing of the group is of use to it any more.
+        // The commit took this device out: nothing of the group is of use to it any more, and
+        // another group's mark there goes with it.
         if let Some(mut group) = at.group.take() {
             group.delete(provider.storage()).map_err(storage_error)?;
         }
+        drop_another_group(tx, at.id)?;
         Ok(Applied::Removed)
     }
 }
@@ -427,8 +429,10 @@ impl EntryHandler for Commits {
 /// and to the API's key as its one external sender when the client gives it. One refused only for
 /// what this device knows of its leaves' users first asks to observe them anew, as a commit does.
 /// One to the generation of a group this device holds is another group (`another_group`), whose
-/// key package it spends all the same. One that brings it in takes the record of a group it forgot
-/// there with it ([`drop_record`]).
+/// key package it spends all the same, and which it marks in that spending's transaction
+/// ([`keep_another_group`]). One that brings it in takes the record of a group it forgot there
+/// with it ([`drop_record`]), and the mark of another group at the generation it leaves
+/// ([`drop_another_group`]).
 struct Welcomes;
 
 impl EntryHandler for Welcomes {
@@ -475,6 +479,7 @@ impl EntryHandler for Welcomes {
             // package of its own: the API's group there isn't the one this device holds. That one
             // stays until the client forgets it (`forget_group`).
             Some(row) if generation == row.generation && at.group.is_some() && !row.blocked => {
+                keep_another_group(tx, at.id, generation)?;
                 return Ok(rejected("another_group"));
             }
             // An older generation's, or the group is blocked: only a reset takes it on.
@@ -592,6 +597,7 @@ impl EntryHandler for Welcomes {
         });
         at.group = Some(group);
         drop_record(tx, at.id)?;
+        drop_another_group(tx, at.id)?;
         Ok(Applied::Done { epoch })
     }
 }

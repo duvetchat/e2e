@@ -81,6 +81,9 @@ pub(crate) struct Forgotten {
 pub(crate) struct ForgottenGroups {
     /// The record of each group this device forgot, by conversation.
     records: Vec<ForgottenGroup>,
+    /// Each conversation whose queue brought a welcome to another group at the generation of the
+    /// group this device holds there (`apply`'s `another_group`), by conversation.
+    another_groups: Vec<AnotherGroup>,
 }
 
 #[derive(Serialize)]
@@ -88,6 +91,13 @@ struct ForgottenGroup {
     conversation_id: Uuid,
     /// As `forget_group` answered it.
     expected: Expected,
+}
+
+#[derive(Serialize)]
+struct AnotherGroup {
+    conversation_id: Uuid,
+    /// The welcome's, which is the generation of the group this device holds there.
+    generation: u32,
 }
 
 #[derive(Serialize)]
@@ -130,7 +140,8 @@ struct Device {
 /// can't have entered. Until then this device makes no other commit (`pending_commit`). A commit
 /// left so is dropped by a later word that the validator refused it (`invalid`), which a client
 /// that knows it never sent the commit gives too: its bytes are lost, and only another member's
-/// commit would settle it.
+/// commit would settle it. A reset taken leaves the group of the generation before, and another
+/// group's mark there ([`drop_another_group`]).
 pub(crate) fn commit_result(tx: &Tx<'_>, request: CommitResult) -> Result<Epoch, Error> {
     let conversation = request.conversation_id;
     match request.seq {
@@ -206,6 +217,8 @@ pub(crate) fn commit_result(tx: &Tx<'_>, request: CommitResult) -> Result<Epoch,
         delete_group(tx, conversation, row.generation)?;
         row.generation = generation;
         row.blocked = false;
+        // The group of the generation before went: another group's mark there goes with it.
+        drop_another_group(tx, conversation)?;
     }
     own_merged(tx, &mut row, &group)?;
     // A new group's creator and an external joiner count the queue from their commit. A device that
@@ -310,7 +323,8 @@ pub(crate) fn refresh_due(tx: &Tx<'_>) -> Result<Due, Error> {
 /// goes, and the queue counts again from this commit. The group it enters is held to the rules
 /// first, to the client's record of a conversation from before the cutover, as a welcome's is, and
 /// to the API's key as its one external sender when the client gives it. Merged as it's made, it
-/// waits for `commit_result` all the same.
+/// waits for `commit_result` all the same. Another group's mark there goes with the group this
+/// device had ([`drop_another_group`]).
 pub(crate) fn join_external(tx: &Tx<'_>, request: JoinExternal) -> Result<Committed, Error> {
     let conversation = request.conversation_id;
     let api = request
@@ -380,6 +394,8 @@ pub(crate) fn join_external(tx: &Tx<'_>, request: JoinExternal) -> Result<Commit
         delete_group(tx, conversation, row.generation)?;
     }
     delete_group(tx, conversation, request.generation)?;
+    // The API's group takes the place of this device's own: another group's mark goes with it.
+    drop_another_group(tx, conversation)?;
     let provider = tx.provider();
     let (group, bundle) = MlsGroup::external_commit_builder()
         .with_config(join_config())
@@ -463,7 +479,8 @@ pub(crate) fn join_external(tx: &Tx<'_>, request: JoinExternal) -> Result<Commit
 /// It keeps that record too ([`keep_record`]): a client that closes before it keeps its own copy
 /// takes it back ([`forgotten`]). Not while a commit of this device's waits for the server's word,
 /// or for the queue after a refusal (`pending_commit`); and only a group this device is in
-/// (`not_found`, as [`load_group`] names it).
+/// (`not_found`, as [`load_group`] names it). Another group's mark there goes with the group,
+/// whatever brought the forget ([`drop_another_group`]).
 pub(crate) fn forget_group(tx: &Tx<'_>, request: ConversationId) -> Result<Forgotten, Error> {
     let conversation = request.conversation_id;
     let (mut group, row) = load_group(tx, conversation)?;
@@ -493,6 +510,7 @@ pub(crate) fn forget_group(tx: &Tx<'_>, request: ConversationId) -> Result<Forgo
     crate::messages::group_forgotten(tx, conversation)?;
     let expected = Expected::of(&list);
     keep_record(tx, conversation, &expected)?;
+    drop_another_group(tx, conversation)?;
     Ok(Forgotten { expected })
 }
 
@@ -537,9 +555,43 @@ pub(crate) fn drop_forgotten(tx: &Tx<'_>, request: ConversationId) -> Result<Emp
     Ok(Empty {})
 }
 
+/// Marks `conversation` as one whose queue brought a welcome to another group at `generation`, the
+/// generation of the group this device holds there (`apply`'s `another_group`), in the apply's own
+/// transaction, which spends the welcome's key package: the mark is all that's left of the
+/// welcome, and a client that ends before it notes the refusal takes it back ([`forgotten`]). A
+/// new refusal there writes its own over it. It goes with that group ([`drop_another_group`]).
+pub(super) fn keep_another_group(
+    tx: &Tx<'_>,
+    conversation: Uuid,
+    generation: u32,
+) -> Result<(), Error> {
+    tx.conn().execute(
+        "INSERT INTO another_groups (conversation_id, generation) VALUES (?1, ?2) \
+         ON CONFLICT (conversation_id) DO UPDATE SET generation = excluded.generation",
+        params![conversation.as_bytes().as_slice(), generation],
+    )?;
+    Ok(())
+}
+
+/// The mark of another group's welcome in `conversation` goes, in this transaction, as the group
+/// this device held at its generation goes: forgotten (`forget_group`), taken out by a commit
+/// (`apply`), left for the next generation (a welcome that brings the device in, `apply`; or its
+/// own reset the server took, `commit_result`), or for the API's group there (`join_external`).
+/// While the device holds that group, a blocked one too, the mark stays.
+pub(super) fn drop_another_group(tx: &Tx<'_>, conversation: Uuid) -> Result<(), Error> {
+    tx.conn().execute(
+        "DELETE FROM another_groups WHERE conversation_id = ?1",
+        [conversation.as_bytes().as_slice()],
+    )?;
+    Ok(())
+}
+
 /// The record of each group this device forgot (`forget_group`), by conversation, each as the
 /// forget answered it: a client that lost its own copy, by a close before it wrote it or a store
-/// that refused it, takes it again as it starts. It changes nothing.
+/// that refused it, takes it again as it starts. Beside them, the mark of each conversation whose
+/// queue brought a welcome to another group at the generation of the group this device holds
+/// there ([`keep_another_group`]), by conversation: a client that ended before it noted the
+/// refusal takes it again too. It changes nothing.
 pub(crate) fn forgotten(tx: &Tx<'_>) -> Result<ForgottenGroups, Error> {
     let mut statement = tx
         .conn()
@@ -556,7 +608,26 @@ pub(crate) fn forgotten(tx: &Tx<'_>) -> Result<ForgottenGroups, Error> {
                 .map_err(|_| Error::Internal("a forgotten group's record is malformed".into()))?,
         });
     }
-    Ok(ForgottenGroups { records })
+    let mut statement = tx.conn().prepare(
+        "SELECT conversation_id, generation FROM another_groups ORDER BY conversation_id",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    let mut another_groups = Vec::new();
+    for row in rows {
+        let (conversation, generation) = row?;
+        another_groups.push(AnotherGroup {
+            conversation_id: stored_uuid(&conversation)?,
+            generation: u32::try_from(generation).map_err(|_| {
+                Error::Internal("a mark of another group's welcome is malformed".into())
+            })?,
+        });
+    }
+    Ok(ForgottenGroups {
+        records,
+        another_groups,
+    })
 }
 
 /// The group as this device has it.

@@ -172,8 +172,8 @@ fn forget_group_through_wasm() {
     assert_eq!(run(&mut core, forget)["error"]["code"], "not_found");
     // The core keeps the record: closed before its client kept it, it gives it back as it opens.
     let forgotten = json!({"cmd": "forgotten"});
-    let kept =
-        json!({"ok": {"records": [{"conversation_id": conversation, "expected": expected}]}});
+    let records = json!([{"conversation_id": conversation, "expected": expected}]);
+    let kept = json!({"ok": {"records": records, "another_groups": []}});
     assert_eq!(run(&mut core, forgotten.clone()), kept);
     core.close();
     let mut core = WasmCore::open(r#"{"path":"forget.db"}"#, &[1; 32]).unwrap();
@@ -186,6 +186,9 @@ fn forget_group_through_wasm() {
     assert_eq!(run(&mut core, forgotten.clone()), kept);
     let taken = json!({"cmd": "commit_result", "conversation_id": conversation, "accepted": true, "seq": 1});
     assert_eq!(run(&mut core, taken)["ok"]["epoch"], 1);
-    assert_eq!(run(&mut core, forgotten), json!({"ok": {"records": []}}));
+    assert_eq!(
+        run(&mut core, forgotten),
+        json!({"ok": {"records": [], "another_groups": []}})
+    );
     core.close();
 }

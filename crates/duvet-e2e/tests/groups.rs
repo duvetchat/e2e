@@ -3713,9 +3713,12 @@ fn forget_group_keeps_its_record_in_the_store() {
     );
 }
 
-/// What `forgotten` gives back of `device`'s forgotten groups.
+/// What `forgotten` gives back of `device`'s forgotten groups: its records, without the marks of
+/// another group's welcome beside them, which none of the tests that read it leaves (it checks).
 fn forgotten_records(device: &mut TestDevice) -> Value {
-    ok(&mut device.core, json!({"cmd": "forgotten"}))
+    let given = ok(&mut device.core, json!({"cmd": "forgotten"}));
+    assert_eq!(given["another_groups"], json!([]), "{given}");
+    json!({"records": given["records"]})
 }
 
 /// `forgotten` gives back the record of each group this device forgot, by conversation, as
@@ -4069,6 +4072,267 @@ fn forgotten_answers_internal_for_a_record_that_doesnt_read() {
         &mut a1,
         "INSERT INTO forgotten_groups (conversation_id, record) VALUES (x'01', ?1)",
         &[&r#"{"members": [], "exact": true}"#],
+    );
+    assert_eq!(error(&mut a1.core, listing)["code"], "internal");
+}
+
+/// The marks of another group's welcome that `forgotten` gives back of `device` (#66).
+fn another_groups(device: &mut TestDevice) -> Value {
+    ok(&mut device.core, json!({"cmd": "forgotten"}))["another_groups"].clone()
+}
+
+/// `conversation`, a DM of A1's and B1's users: A1 founds a group the API never keeps, and B1
+/// founds the API's, whose welcome A1 refuses as another group's at the generation it holds (#66).
+/// The mark A1 keeps of it.
+fn refuse_another(
+    server: &mut FakeServer,
+    a1: &mut TestDevice,
+    b1: &mut TestDevice,
+    conversation: Uuid,
+) -> Value {
+    server.conversation(conversation, Kind::Dm, None, &[a1.user, b1.user], false);
+    server.found_unkept(a1, conversation);
+    start(server, b1, conversation);
+    let refused = server.deliver(a1);
+    assert_eq!(
+        results(&refused),
+        [json!([2, "welcome", "rejected", "another_group"])]
+    );
+    json!({"conversation_id": conversation, "generation": 0})
+}
+
+/// Another group's welcome is marked in the store (#66), in `apply`'s own transaction, which spends
+/// the welcome's key package: an apply that fails before it commits keeps neither, so the same
+/// welcome is refused again, and marked then, with its generation; a client that ends before it
+/// notes the refusal finds the mark as it starts (`forgotten`). The device still holds its own
+/// group, and the mark stays, also once the API's next commit blocks that group. A forget lets the
+/// mark go in its own transaction: one that fails keeps it.
+#[test]
+fn another_group_s_welcome_is_marked_in_apply_s_own_transaction() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    server.conversation(conversation, Kind::Dm, None, &[a, b], false);
+    server.found_unkept(&mut a1, conversation);
+    start(&mut server, &mut b1, conversation);
+    let welcome = server.entries(conversation)[1].clone();
+
+    a1.core.fail_next_commit();
+    let failed = error(
+        &mut a1.core,
+        apply(conversation, std::slice::from_ref(&welcome)),
+    );
+    assert_eq!(failed["code"], "internal");
+    assert_eq!(another_groups(&mut a1), json!([]));
+    let refused = ok(&mut a1.core, apply(conversation, &[welcome]));
+    assert_eq!(
+        results(&[refused]),
+        [json!([2, "welcome", "rejected", "another_group"])]
+    );
+    let marked = json!([{"conversation_id": conversation, "generation": 0}]);
+    let mut a1 = a1.reopened(server.clock.clone());
+    assert_eq!(another_groups(&mut a1), marked);
+
+    // B1 renews its leaf in the API's group: A1's own group can't process the commit, and blocks.
+    // A1 still holds it, and the mark.
+    server
+        .commit(&mut b1, conversation, command("refresh", conversation))
+        .unwrap();
+    let blocked = server.deliver(&mut a1);
+    assert_eq!(
+        results(&blocked),
+        [json!([3, "commit", "rejected", "invalid_commit"])]
+    );
+    assert_eq!(a1.group(conversation)["blocked"], true);
+    assert_eq!(another_groups(&mut a1), marked);
+
+    a1.core.fail_next_commit();
+    let failed = error(&mut a1.core, command("forget_group", conversation));
+    assert_eq!(failed["code"], "internal");
+    assert_eq!(another_groups(&mut a1), marked);
+    ok(&mut a1.core, command("forget_group", conversation));
+    assert_eq!(another_groups(&mut a1), json!([]));
+}
+
+/// A refusal that finds the conversation's mark still there writes its own generation over it
+/// (#66), as the API's group can bring the device in again before its client forgets its own: an
+/// `apply` that couldn't write the mark would fail whole, and the same welcome again after it.
+#[test]
+fn a_refusal_writes_over_a_mark_that_stands() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    server.conversation(conversation, Kind::Dm, None, &[a, b], false);
+    server.found_unkept(&mut a1, conversation);
+    start(&mut server, &mut b1, conversation);
+    edit_store(
+        &mut a1,
+        "INSERT INTO another_groups (conversation_id, generation) VALUES (?1, 7)",
+        &[&conversation.as_bytes().as_slice()],
+    );
+
+    let refused = server.deliver(&mut a1);
+    assert_eq!(
+        results(&refused),
+        [json!([2, "welcome", "rejected", "another_group"])]
+    );
+    assert_eq!(
+        another_groups(&mut a1),
+        json!([{"conversation_id": conversation, "generation": 0}])
+    );
+}
+
+/// Another group's mark goes once the device no longer holds its own group at that generation
+/// (#66). An external join puts the API's group in its place: the mark goes as the join is made,
+/// before the server's word on it.
+#[test]
+fn another_group_s_mark_goes_with_an_external_join() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    let mark = refuse_another(&mut server, &mut a1, &mut b1, conversation);
+    assert_eq!(another_groups(&mut a1), json!([mark]));
+
+    let join = ok(&mut a1.core, joining(&server, conversation));
+    assert_eq!(another_groups(&mut a1), json!([]));
+    server.submit(&mut a1, conversation, &join).unwrap();
+    server.deliver_all(&mut [&mut a1, &mut b1]);
+    same_group(&mut [&mut a1, &mut b1], conversation);
+}
+
+/// Another group's mark goes once the device no longer holds its own group at that generation
+/// (#66). A reset's welcome brings it into the API's next generation, and its own group at the one
+/// before goes, the mark with it. Its own reset, which the server refused before as the API had
+/// moved on, kept both.
+#[test]
+fn another_group_s_mark_goes_with_a_reset_s_welcome() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    let mark = refuse_another(&mut server, &mut a1, &mut b1, conversation);
+    let reset = server.reset_group(conversation, &[a, b]);
+    server.commit(&mut b1, conversation, reset).unwrap();
+
+    let own = server.reset_group(conversation, &[a, b]);
+    assert!(matches!(
+        server.commit(&mut a1, conversation, own),
+        Err(Refusal::Conflict)
+    ));
+    assert_eq!(a1.group(conversation)["generation"], 0);
+    assert_eq!(another_groups(&mut a1), json!([mark]));
+
+    let joined = server.deliver(&mut a1);
+    assert_eq!(
+        results(&joined),
+        [
+            json!([3, "commit", "ignored", null]),
+            json!([4, "welcome", "applied", null])
+        ]
+    );
+    assert_eq!(another_groups(&mut a1), json!([]));
+    same_group(&mut [&mut a1, &mut b1], conversation);
+}
+
+/// Another group's mark goes once the device no longer holds its own group at that generation
+/// (#66): its own reset, which the server takes, leaves that group for the next generation. Staged,
+/// the reset leaves the group as it is, and the mark.
+#[test]
+fn another_group_s_mark_goes_with_its_own_reset_the_server_takes() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    let mark = refuse_another(&mut server, &mut a1, &mut b1, conversation);
+
+    let reset = server.reset_group(conversation, &[a, b]);
+    let staged = ok(&mut a1.core, reset);
+    assert_eq!(another_groups(&mut a1), json!([mark]));
+    server.submit(&mut a1, conversation, &staged).unwrap();
+    assert_eq!(another_groups(&mut a1), json!([]));
+    server.deliver_all(&mut [&mut a1, &mut b1]);
+    let state = same_group(&mut [&mut a1, &mut b1], conversation);
+    assert_eq!(state["generation"], 1);
+}
+
+/// Another group's mark goes once the device no longer holds its own group at that generation
+/// (#66): a commit of that group takes the device out. In a group conversation of B's, B1 founds a
+/// group the API never keeps, which A1 joins by its welcome, and B2 founds the API's, whose welcome
+/// A1 refuses as another group's. B1 then takes A out of its own group, a commit a server that
+/// skips its validator queues, and A1 applies it.
+#[test]
+fn another_group_s_mark_goes_with_a_commit_that_takes_the_device_out() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1, mut b2] = new_devices(&mut server, [a, b, b]);
+    let conversation = new_id();
+    server.conversation(conversation, Kind::Group, Some(b), &[a, b], false);
+    let own = server.found_unkept(&mut b1, conversation);
+    let welcome = json!({"seq": 1, "kind": "welcome", "data": own["welcome"]});
+    let joined = ok(&mut a1.core, apply(conversation, &[welcome]));
+    assert_eq!(results(&[joined]), [json!([1, "welcome", "applied", null])]);
+
+    start(&mut server, &mut b2, conversation);
+    let refused = server.deliver(&mut a1);
+    assert_eq!(
+        results(&refused),
+        [json!([2, "welcome", "rejected", "another_group"])]
+    );
+    let mark = json!({"conversation_id": conversation, "generation": 0});
+    assert_eq!(another_groups(&mut a1), json!([mark]));
+
+    let removal = json!({"cmd": "remove_members", "conversation_id": conversation, "users": [a]});
+    let removed = ok(&mut b1.core, removal);
+    let seq = server.force(conversation, "commit", bytes(&removed["commit"]));
+    let out = server.deliver(&mut a1);
+    assert_eq!(results(&out), [json!([seq, "commit", "removed", null])]);
+    assert_eq!(a1.no_group(conversation)["what"], "membership");
+    assert_eq!(another_groups(&mut a1), json!([]));
+}
+
+/// `forgotten` gives the marks of another group's welcome in the order of their conversations' IDs
+/// (#66), whatever order they came in: here the later ID's first.
+#[test]
+fn forgotten_gives_the_marks_by_conversation_id() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let (first, second) = (new_id(), new_id());
+    let marks: Vec<Value> = [second, first]
+        .into_iter()
+        .map(|conversation| refuse_another(&mut server, &mut a1, &mut b1, conversation))
+        .collect();
+    assert_eq!(another_groups(&mut a1), json!([marks[1], marks[0]]));
+}
+
+/// A mark of another group's welcome that doesn't read, which only a database edited by hand
+/// holds, has `forgotten` answer `internal` (#66), whether its generation or its conversation's ID
+/// is malformed. A forget of the conversation lets the mark go, and gives the listing back.
+#[test]
+fn forgotten_answers_internal_for_a_mark_that_doesnt_read() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    refuse_another(&mut server, &mut a1, &mut b1, conversation);
+    let listing = json!({"cmd": "forgotten"});
+
+    edit_store(
+        &mut a1,
+        "UPDATE another_groups SET generation = -1 WHERE conversation_id = ?1",
+        &[&conversation.as_bytes().as_slice()],
+    );
+    assert_eq!(error(&mut a1.core, listing.clone())["code"], "internal");
+    ok(&mut a1.core, command("forget_group", conversation));
+    assert_eq!(another_groups(&mut a1), json!([]));
+
+    edit_store(
+        &mut a1,
+        "INSERT INTO another_groups (conversation_id, generation) VALUES (x'01', 0)",
+        &[],
     );
     assert_eq!(error(&mut a1.core, listing)["code"], "internal");
 }

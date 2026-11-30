@@ -175,7 +175,7 @@ describe("the C ABI", () => {
     expect(run({ cmd: "group", conversation_id: conversation }).error).toMatchObject(none);
     expect(run(forget).error).toMatchObject(none);
     // The core keeps the record: closed before its client kept it, it gives it back as it opens.
-    const kept = { ok: { records: [{ conversation_id: conversation, expected }] } };
+    const kept = { ok: { records: [{ conversation_id: conversation, expected }], another_groups: [] } };
     expect(run({ cmd: "forgotten" })).toEqual(kept);
     close(core);
     core = open(config).ok.handle;
@@ -185,7 +185,7 @@ describe("the C ABI", () => {
     expect(run({ ...create, expected }).ok.generation).toBe(0);
     expect(run({ cmd: "forgotten" })).toEqual(kept);
     expect(run({ cmd: "commit_result", conversation_id: conversation, accepted: true, seq: 1 }).ok.epoch).toBe(1);
-    expect(run({ cmd: "forgotten" })).toEqual({ ok: { records: [] } });
+    expect(run({ cmd: "forgotten" })).toEqual({ ok: { records: [], another_groups: [] } });
     close(core);
   });
 
@@ -206,13 +206,14 @@ describe("the C ABI", () => {
     expect(run(taken).ok.epoch).toBe(1);
     const expected = { members, exact: true };
     expect(run({ cmd: "forget_group", conversation_id: conversation })).toEqual({ ok: { expected } });
-    expect(run({ cmd: "forgotten" })).toEqual({ ok: { records: [{ conversation_id: conversation, expected }] } });
+    const kept = { ok: { records: [{ conversation_id: conversation, expected }], another_groups: [] } };
+    expect(run({ cmd: "forgotten" })).toEqual(kept);
 
     const drop = { cmd: "drop_forgotten", conversation_id: conversation };
     expect(run(drop)).toEqual({ ok: {} });
     close(core);
     core = open(config).ok.handle;
-    expect(run({ cmd: "forgotten" })).toEqual({ ok: { records: [] } });
+    expect(run({ cmd: "forgotten" })).toEqual({ ok: { records: [], another_groups: [] } });
     // With nothing kept, the same again.
     expect(run(drop)).toEqual({ ok: {} });
     // The comeback without the record: founded again, and taken.
