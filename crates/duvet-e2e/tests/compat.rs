@@ -13,9 +13,10 @@
 //! it no longer takes there; from schema 4 on, A1's holds a key package it marked spent; from
 //! schema 5 on, A1's holds a message waiting to send in a group it forgot, which stays stale; from
 //! schema 6 on, A1's keeps the records of the groups it forgot, one of them a DM's whose external
-//! join the API refused, which a row without its group stands beside. The test checks each survives
-//! the open and, where a command completes it, completes, and that every database opens at the
-//! newest schema.
+//! join the API refused, which a row without its group stands beside; from schema 7 on, A1's keeps
+//! the mark of a DM whose queue brought a welcome to another group at the generation it holds. The
+//! test checks each survives the open and, where a command completes it, completes, and that every
+//! database opens at the newest schema.
 //!
 //! Nothing here depends on the date it runs. The core's clock is set to a minute after the fixtures
 //! were made. OpenMLS checks lifetimes against the system's clock, but only a key package's (as a
@@ -429,6 +430,27 @@ fn opens(name: &str, newest: u32, fixture: &Value) {
         let refused = &fixture["refused_join"]["conversation"];
         let row = error(&mut a1, json!({"cmd": "group", "conversation_id": refused}));
         assert_eq!(row["what"], "membership", "{name}");
+    }
+    // And takes schema 7's marks of another group's welcome: none from an earlier schema, whose
+    // refusals only their clients noted. From schema 7 on, A1's keeps the mark of a DM whose queue
+    // brought a welcome to another group at the generation of the group A1 holds there, which
+    // `forgotten` gives back, and which goes as A1 forgets that group. A migration that dropped it
+    // would leave a client that lost its own note in its own group, at the API's numbers.
+    let marks = if schema >= 7 {
+        fixture["another_groups"].clone()
+    } else {
+        json!([])
+    };
+    let given = ok(&mut a1, json!({"cmd": "forgotten"}));
+    assert_eq!(given["another_groups"], marks, "{name}");
+    if schema >= 7 {
+        let another = &fixture["another_groups"][0]["conversation_id"];
+        ok(
+            &mut a1,
+            json!({"cmd": "forget_group", "conversation_id": another}),
+        );
+        let given = ok(&mut a1, json!({"cmd": "forgotten"}));
+        assert_eq!(given["another_groups"], json!([]), "{name}");
     }
     let conversations = fixture["conversations"].as_array().unwrap();
     for conversation in conversations {
@@ -881,6 +903,26 @@ fn write_db() {
         })
         .collect();
 
+    // Another DM A1 founds and the API never keeps, whose group B1 founds then: A1 refuses its
+    // welcome as another group's, at the generation A1 holds, and A1's store keeps the mark
+    // (schema 7).
+    let another = new_id();
+    server.conversation(another, Kind::Dm, None, &[a, b], false);
+    server.found_unkept(&mut a1, another);
+    let create = server.create_group(another);
+    server.commit(&mut b1, another, create).unwrap();
+    let welcome = server.entries(another)[1].clone();
+    let refusal = ok(
+        &mut a1.core,
+        json!({"cmd": "apply", "conversation_id": another, "entries": [welcome]}),
+    );
+    assert_eq!(refusal["results"][0]["rule"], "another_group");
+    let another_groups = json!([{"conversation_id": another, "generation": 0}]);
+    assert_eq!(
+        ok(&mut a1.core, json!({"cmd": "forgotten"}))["another_groups"],
+        another_groups
+    );
+
     // No leaf keeps a key package's lifetime, on either device: each one a commit brought.
     for device in [&mut a1, &mut b1] {
         for conversation in [dm, group] {
@@ -935,6 +977,7 @@ fn write_db() {
         "forgotten": {"conversation": forgot, "nonce": forgotten_nonce, "text": forgotten_text},
         "records": records,
         "refused_join": {"conversation": refused},
+        "another_groups": another_groups,
     });
     std::fs::create_dir_all(fixtures()).unwrap();
     let write = |name: String, bytes: &[u8]| {

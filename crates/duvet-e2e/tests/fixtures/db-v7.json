@@ -1,0 +1,179 @@
+{
+  "a": {
+    "device": "01930000-0000-7000-0000-000000000003",
+    "user": "01930000-0000-7000-0000-000000000001"
+  },
+  "another_groups": [
+    {
+      "conversation_id": "01930000-0000-7000-0000-000000000024",
+      "generation": 0
+    }
+  ],
+  "approval": {
+    "reveal": "o2F2AWNrZXlYIHsTpNOQogq0tgJNMjW+dzG7sbp6gKCrWxiGEiNM42AKZW5vbmNlWCDgCi7sAjVdFqG19qMWauWntoKFQtOHUpu6NhdyuxctCQ=="
+  },
+  "b": {
+    "certificate": "omRib2R5WJ6mYXYBZHVzZXJQAZMAAAAAcAAAAAAAAAAAAmZkZXZpY2VQAZMAAAAAcAAAAAAAAAAABG1zaWduYXR1cmVfa2V5WCC2EKLFwc1JPHbJhZNggHmWPilbQ0ezmjmnNr9BPUd7m2hocGtlX2tleVgg0oFPHuIvQC2tiXttGEkX3kOg1/JVGcz+52wDChj9yDFnY3JlYXRlZBsAAAGiKkaSbWNzaWdYQBCxfrsh0MgfwEtk9qOLcP25Ah4wPUJRegzIrosP33BKZC+PYZCtWKyOHxaQheCGkDRo07bEaN42Zcm8c4ZABAM=",
+    "device": "01930000-0000-7000-0000-000000000004",
+    "user": "01930000-0000-7000-0000-000000000002"
+  },
+  "backup_due": [
+    {
+      "complete": false,
+      "conversation_id": "01930000-0000-7000-0000-000000000006",
+      "day": "2026-11-30"
+    }
+  ],
+  "commit": {
+    "conversation": "01930000-0000-7000-0000-000000000006",
+    "seq": 12
+  },
+  "conversations": [
+    {
+      "id": "01930000-0000-7000-0000-000000000005",
+      "missed": "are you there?",
+      "next": 13,
+      "pending": [
+        {
+          "data": "AAEAAhQBkwAAAABwAAAAAAAAAAAFAAAAAAAAAAAAAAADAQAcVLX6pzDuaeqv/onJF9CKqWk891lu77zXgr7ZskBseObUVvGmmwTfp2GC2RFUAZU/yK87zJI4IUVIvogKfVI7Gl4KsK1MskX5NW1EAI51DzIeUAGUwJOL1GxNO7F+mU54u5a/Bgrfzfq9wjlgP/yxPWCyAtOAuxZmZPbWROEeEorvheWOqXkhq1yp",
+          "kind": "message",
+          "message_id": "01930000-0000-7000-0000-00000000001c",
+          "sender_device": "01930000-0000-7000-0000-000000000003",
+          "sender_user": "01930000-0000-7000-0000-000000000001",
+          "sent_at": 1796091997805,
+          "seq": 11
+        },
+        {
+          "data": "AAEAAhQBkwAAAABwAAAAAAAAAAAFAAAAAAAAAAAAAAADAQAc4RNTHhRDfLl7g4AF0T0gqLJr9m1pwsIagf7uBkBrdwDND8G3ryrBEA06qb/QhPERilw9DZMKp6TRxhJzEj719+CkG+SELNP8FS25h4H7t7fjJplfSQ3NUwx5eS8whB4/orOpTwo5eLC377X+cldBYjoHRT23FrhpmJgoXqsHtxvZ51nXeYUA2QI=",
+          "kind": "message",
+          "message_id": "01930000-0000-7000-0000-00000000001e",
+          "sender_device": "01930000-0000-7000-0000-000000000004",
+          "sender_user": "01930000-0000-7000-0000-000000000002",
+          "sent_at": 1796091997805,
+          "seq": 12
+        }
+      ],
+      "shown": [
+        [
+          null,
+          "sent as it fell"
+        ],
+        [
+          "01930000-0000-7000-0000-000000000017",
+          null
+        ],
+        [
+          "01930000-0000-7000-0000-00000000000f",
+          "hi there"
+        ],
+        [
+          "01930000-0000-7000-0000-00000000000d",
+          "hello, how are you?"
+        ]
+      ],
+      "word": "how"
+    },
+    {
+      "id": "01930000-0000-7000-0000-000000000006",
+      "missed": "ping after your renewal",
+      "next": 15,
+      "pending": [
+        {
+          "data": "AAEAARQBkwAAAABwAAAAAAAAAAAGAAAAAAAAAAAAAAAHAQAAAAAEoWF2AQMAASB6IyOlSaOcxGZvZONWg+eVyfeJTDD+d30Q7yS6u95efyDr6eZ+mOJ/OhR1SA4oAMwnL9oTbJYHEbza6kPGaD/07wABQOyiZGJvZHlYnqZhdgFkdXNlclABkwAAAABwAAAAAAAAAAABZmRldmljZVABkwAAAABwAAAAAAAAAAADbXNpZ25hdHVyZV9rZXlYIOvp5n6Y4n86FHVIDigAzCcv2hNslgcRvNrqQ8ZoP/TvaGhwa2Vfa2V5WCBjzlCHt3aiRtF5qJKWOImBfyvurQdHj+1bzvEynIS3aWdjcmVhdGVkGwAAAaIqRpJtY3NpZ1hA5m0Uhqgc52/J4nuHmnDmHS1rbl+/4s0S+rm2Nm848nMQZnipore2GKCju5TIukat8sT+MoxHwYLzmElF/2P5BAIAAQIAAQTw0QAKAAIAAQMgmT+6bN7TbYTxv8xegNt/SOjnygQCwKGKSLhtMmI4xIMAQEDX+Z+JYYcZr1fWmXm2fDY8yXjG8I1M8YtktXutA5kodqNDbd5iM3BXrNCF4IWu5L0DeDksUi2r0uV+dAftAJoJQOogPf26a/ajfyi0fs2jBbHkLcyMVPyK1yCFuylCg1AcnBFAUiDnNSP8880bcuFqpg6l2HbrsqX1iKVcXY1ioT51OZ+1djD28LQtEMDubBVyyRrkGshj04DBYKJbOaeSNGOVOtUIZFm+tjyHIUm+UBXFKiKMTm0gjK9wEpm5kqpEer742PsLAXMxh0/JrJpNVMjPQFwDm3FAUiDb+5SWJDCqFkGtdVKBM1V6rfSXdXNE9w9hCdMz/olLGDBWCUJin3NgsTLKeIkVRDvAYj6lY+nIP0zMVlLELZ0K9zA7iquaFnzYPbYtXBNhJGZAQLJVAGVnrPHMR3z2qfFAiM/tc6Lk8SIqxQZEUvSgSdC+mtwPgU7Wu3b6/5TL7JRNdxESCuNof/gx1Ts19AM0Hg4g4Yl1c45/sXsIibplJbU3bzYOxKmO5EcpOzHau/dE7FYguYXUxJ6XvAtO4vKbLjHY3zE4vrIHBsl0TGPgSw2hl68=",
+          "kind": "commit",
+          "sent_at": 1796091997805,
+          "seq": 12
+        },
+        {
+          "data": "AAEAAhQBkwAAAABwAAAAAAAAAAAGAAAAAAAAAAAAAAAIAQAcZaXgA1dlHoNw9y2g42Z1rrGczaWlko9KSVkwZkB03AvILnI3tDuPJNBpNg+9WOvpiBzsch7uwY9/dE7V1uevnLMuy0n8PoYVaX+yKVSwFFqfTqMClRvt0b1ErceLCe5w9FzAqVzt4MNQ2rkNxs7FOlAguWLv/2bYKp2U2JcdUilQLqj/caPzQtM8/bHXSMO426E=",
+          "kind": "message",
+          "mentions": [
+            "01930000-0000-7000-0000-000000000001"
+          ],
+          "message_id": "01930000-0000-7000-0000-000000000020",
+          "sender_device": "01930000-0000-7000-0000-000000000004",
+          "sender_user": "01930000-0000-7000-0000-000000000002",
+          "sent_at": 1796091997805,
+          "seq": 13
+        },
+        {
+          "data": "AAEAARQBkwAAAABwAAAAAAAAAAAGAAAAAAAAAAAAAAAIAgAAAAAAAgADAAAAAkBAExK2ExQBmQlpgmQPOHV8R5EZMvTt6QkNS6k74bFEX07XKqd7QsU4Y/TjBITiHPRgqyPj2Z/d6lBVLfJO9pH5Bw==",
+          "kind": "proposal",
+          "sent_at": 1796091997805,
+          "seq": 14
+        }
+      ],
+      "shown": [
+        [
+          "01930000-0000-7000-0000-000000000019",
+          "for later"
+        ],
+        [
+          "01930000-0000-7000-0000-000000000016",
+          "looks good"
+        ],
+        [
+          "01930000-0000-7000-0000-000000000014",
+          "the plan"
+        ]
+      ],
+      "word": "plan"
+    }
+  ],
+  "deviceless": {
+    "conversation": "01930000-0000-7000-0000-000000000006",
+    "user": "01930000-0000-7000-0000-000000000002"
+  },
+  "forgotten": {
+    "conversation": "01930000-0000-7000-0000-000000000021",
+    "nonce": "01930000-0000-7000-0000-000000000022",
+    "text": "typed in a group it forgot"
+  },
+  "made": 1796091997805,
+  "outbox": {
+    "conversation": "01930000-0000-7000-0000-000000000005",
+    "message_id": "01930000-0000-7000-0000-00000000001c",
+    "nonce": "01930000-0000-7000-0000-00000000001b",
+    "seq": 11
+  },
+  "proposal": {
+    "conversation": "01930000-0000-7000-0000-000000000006"
+  },
+  "records": [
+    {
+      "conversation_id": "01930000-0000-7000-0000-000000000021",
+      "expected": {
+        "exact": true,
+        "members": [
+          "01930000-0000-7000-0000-000000000001",
+          "01930000-0000-7000-0000-000000000002"
+        ],
+        "owner": "01930000-0000-7000-0000-000000000001"
+      }
+    },
+    {
+      "conversation_id": "01930000-0000-7000-0000-000000000023",
+      "expected": {
+        "exact": true,
+        "members": [
+          "01930000-0000-7000-0000-000000000001",
+          "01930000-0000-7000-0000-000000000002"
+        ]
+      }
+    }
+  ],
+  "refused_join": {
+    "conversation": "01930000-0000-7000-0000-000000000023"
+  },
+  "share": {
+    "parts": [
+      "/N5vTrhMKEtGdoS3J0rlZJbNKU1fxy4Oi0C6pj+imKe/1LReb/ZP4XRRV31iv4KFJo+u0dFNsrhYrQX2JSZe4TnoO7vghiT6BPRw5IirwrfzsmsS8y6exuWn8OBYVloS+0uBtjPH4VcxRbcgXP4oq3H7nRK82EvmH3pp8gxCjOYp8AsfCvo+yIs+ontDVqlxmFSaKNsx2ZJE2RNXkv3QiYPM5nhjM6/9g5FGtUghvm9ZGAemD6fIo54EoPkh5cwfoCYj7TDJh1b8u/QK5HB2xH399shQ0ngMnLt4Etz7a7KWXId2u1LFYwEI7C0WJYg4D5j1etfXHApRZA9YZJ2mHiu3DI4ghRR7oO0NbEkO3Q+7FS2AotgjFdCwuodBYDvlbraqatIx1KhKFx0Ix6jX+VeGEc9Hym7q2/i1RY7cQN7/LVbeOo0RwTDwyKi+qhU6s41iixf8UNa4JMG59uqBlQSy1dkPexmfDyRh+EZrW5XNuubqXWbCQaZ4bwv5TcvX5TNx"
+    ],
+    "share_id": "01a22f6c-ee6d-7e2f-af28-1680a45bbdf4"
+  },
+  "spent": "oMxQwWA/ODQnUmWHzkZlPLgWCr9ZpSa8D0bnzTrUzAM=",
+  "waiting": {
+    "conversation": "01930000-0000-7000-0000-000000000005",
+    "message_id": "01930000-0000-7000-0000-000000000017"
+  }
+}

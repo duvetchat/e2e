@@ -131,6 +131,7 @@ void main() {
         'records': [
           {'conversation_id': conversation, 'expected': expected},
         ],
+        'another_groups': [],
       },
     };
     expect(await run({'cmd': 'forgotten'}), kept);
@@ -145,7 +146,7 @@ void main() {
     final founded = await run({'cmd': 'commit_result', 'conversation_id': conversation, 'accepted': true, 'seq': 1});
     expect(founded['ok']['epoch'], 1);
     expect(await run({'cmd': 'forgotten'}), {
-      'ok': {'records': []},
+      'ok': {'records': [], 'another_groups': []},
     });
     await core.close();
   });

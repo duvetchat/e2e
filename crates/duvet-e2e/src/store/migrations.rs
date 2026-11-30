@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use crate::Error;
 
 /// The schema this core writes. It opens every earlier one and refuses a later one.
-pub(crate) const VERSION: i64 = 6;
+pub(crate) const VERSION: i64 = 7;
 
 pub(crate) fn run(conn: &mut Connection) -> Result<(), Error> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -50,8 +50,27 @@ pub(crate) fn run(conn: &mut Connection) -> Result<(), Error> {
         txn.pragma_update(None, "user_version", 6)?;
         txn.commit()?;
     }
+    if version < 7 {
+        let txn = conn.transaction()?;
+        txn.execute_batch(V7)?;
+        txn.pragma_update(None, "user_version", 7)?;
+        txn.commit()?;
+    }
     Ok(())
 }
+
+/// Schema 7: the conversations whose queue brought a welcome to another group at the generation of
+/// the group this device holds there (`apply`'s `another_group`), with that generation, written in
+/// the apply's own transaction, which spends the welcome's key package: a client that ends before
+/// it notes the refusal takes the mark back (`forgotten`). A new refusal there writes its own over
+/// it. It goes with that group: forgotten (`forget_group`), or no longer held at that generation.
+/// A database of schema 6 starts with none: its refusals were noted by their clients alone.
+const V7: &str = r#"
+CREATE TABLE another_groups (
+    conversation_id BLOB PRIMARY KEY,
+    generation INTEGER NOT NULL
+);
+"#;
 
 /// Schema 6: the record of each group this device forgot (`forget_group`), in JSON, as the command
 /// answered it, written in the forget's own transaction and kept until the device holds the
