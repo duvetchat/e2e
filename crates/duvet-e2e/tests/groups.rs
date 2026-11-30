@@ -4155,6 +4155,35 @@ fn another_group_s_welcome_is_marked_in_apply_s_own_transaction() {
     assert_eq!(another_groups(&mut a1), json!([]));
 }
 
+/// A refusal that finds the conversation's mark still there writes its own generation over it
+/// (#66), as the API's group can bring the device in again before its client forgets its own: an
+/// `apply` that couldn't write the mark would fail whole, and the same welcome again after it.
+#[test]
+fn a_refusal_writes_over_a_mark_that_stands() {
+    let mut server = FakeServer::new();
+    let (a, b) = (new_id(), new_id());
+    let [mut a1, mut b1] = new_devices(&mut server, [a, b]);
+    let conversation = new_id();
+    server.conversation(conversation, Kind::Dm, None, &[a, b], false);
+    server.found_unkept(&mut a1, conversation);
+    start(&mut server, &mut b1, conversation);
+    edit_store(
+        &mut a1,
+        "INSERT INTO another_groups (conversation_id, generation) VALUES (?1, 7)",
+        &[&conversation.as_bytes().as_slice()],
+    );
+
+    let refused = server.deliver(&mut a1);
+    assert_eq!(
+        results(&refused),
+        [json!([2, "welcome", "rejected", "another_group"])]
+    );
+    assert_eq!(
+        another_groups(&mut a1),
+        json!([{"conversation_id": conversation, "generation": 0}])
+    );
+}
+
 /// Another group's mark goes once the device no longer holds its own group at that generation
 /// (#66). An external join puts the API's group in its place: the mark goes as the join is made,
 /// before the server's word on it.
